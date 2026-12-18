@@ -136,7 +136,15 @@ struct les_worker {
         require(port > 0, "Cannot allocate a worker port");
 
         std::vector<std::string> args{binary, "--worker"};
-        for (const auto & item : profile.at("args").items()) {
+        const auto & model_args = profile.at("args");
+        const bool lora_enabled = !model_args.contains("lora-enabled") || model_args.at("lora-enabled").get<bool>();
+        for (const auto & item : model_args.items()) {
+            if (item.key() == "lora-enabled") {
+                continue;
+            }
+            if (!lora_enabled && (item.key() == "lora" || item.key() == "lora-scaled")) {
+                continue;
+            }
             if (item.key() == "no-mmap") {
                 if (item.value().get<bool>()) {
                     args.push_back("--no-mmap");
@@ -217,7 +225,7 @@ void apply_overrides(json & config, int argc, char ** argv) {
         for (auto & profile : config.at("models")) {
             const auto env = env_options.find(key);
             if (env != env_options.end()) profile["env"][env->second] = argv[i + 1];
-            else if (key == "--no-mmap") profile["args"]["no-mmap"] = json::parse(argv[i + 1]);
+            else if (key == "--no-mmap" || key == "--lora-enabled") profile["args"][key.substr(2)] = json::parse(argv[i + 1]);
             else profile["args"][key.substr(2)] = argv[i + 1];
         }
     }
@@ -281,8 +289,8 @@ void validate_config(const json & config, const std::filesystem::path & base, st
         require(alias == entry.key(), "alias must match its models key: " + entry.key());
         require(alias.find(',') == std::string::npos, "Each model configuration accepts one alias");
         for (const auto & arg : args.items()) {
-            if (arg.key() == "no-mmap") {
-                require(arg.value().is_boolean(), "no-mmap must be a boolean");
+            if (arg.key() == "no-mmap" || arg.key() == "lora-enabled") {
+                require(arg.value().is_boolean(), arg.key() + " must be a boolean");
             } else {
                 scalar(arg.value());
             }

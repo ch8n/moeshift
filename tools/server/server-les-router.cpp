@@ -142,10 +142,25 @@ struct les_worker {
             if (item.key() == "lora-enabled") {
                 continue;
             }
-            if (!lora_enabled && (item.key() == "lora" || item.key() == "lora-scaled")) {
+            if (!lora_enabled && (item.key() == "lora" || item.key() == "lora-scaled" || item.key() == "loras")) {
                 continue;
             }
-            if (item.key() == "no-mmap") {
+            if (item.key() == "loras") {
+                std::string scaled_list;
+                for (const auto & entry : item.value()) {
+                    if (entry.contains("enabled") && !entry.at("enabled").get<bool>()) {
+                        continue;
+                    }
+                    const auto path = resolve_path(base, entry.at("path"));
+                    const double scale = entry.contains("scale") ? entry.at("scale").get<double>() : 1.0;
+                    if (!scaled_list.empty()) scaled_list += ',';
+                    scaled_list += path + ":" + std::to_string(scale);
+                }
+                if (!scaled_list.empty()) {
+                    args.push_back("--lora-scaled");
+                    args.push_back(scaled_list);
+                }
+            } else if (item.key() == "no-mmap") {
                 if (item.value().get<bool>()) {
                     args.push_back("--no-mmap");
                 }
@@ -291,6 +306,14 @@ void validate_config(const json & config, const std::filesystem::path & base, st
         for (const auto & arg : args.items()) {
             if (arg.key() == "no-mmap" || arg.key() == "lora-enabled") {
                 require(arg.value().is_boolean(), arg.key() + " must be a boolean");
+            } else if (arg.key() == "loras") {
+                require(arg.value().is_array(), "loras must be an array");
+                for (const auto & entry : arg.value()) {
+                    check_keys(entry, {"path", "scale", "enabled"});
+                    resolve_path(base, entry.at("path"));
+                    if (entry.contains("enabled")) require(entry.at("enabled").is_boolean(), "loras[].enabled must be a boolean");
+                    if (entry.contains("scale")) require(entry.at("scale").is_number(), "loras[].scale must be a number");
+                }
             } else {
                 scalar(arg.value());
             }

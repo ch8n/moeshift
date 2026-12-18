@@ -5,7 +5,7 @@
 #include <string>
 
 inline const std::set<std::string> moeshift_model_options{
-    "model", "mmproj", "moe-experts", "ctx-size", "ctx-checkpoints", "prefill-max-tokens",
+    "model", "mmproj", "moe-experts", "lora", "lora-scaled", "ctx-size", "ctx-checkpoints", "prefill-max-tokens",
     "moe-prefill-bank", "moe-decode-bank", "n-gpu-layers", "flash-attn",
     "cache-type-k", "cache-type-v", "threads", "no-mmap", "alias", "spec-type"};
 

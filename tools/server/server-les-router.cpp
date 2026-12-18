@@ -50,6 +50,31 @@ std::string resolve_path(const std::filesystem::path & base, const json & value)
     return std::filesystem::absolute(base / scalar(value)).lexically_normal().string();
 }
 
+std::string resolve_lora_list(const std::filesystem::path & base, const json & value, bool scaled) {
+    const auto raw = scalar(value);
+    std::string out;
+    size_t start = 0;
+    while (start <= raw.size()) {
+        const auto comma = raw.find(',', start);
+        const auto item = raw.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        require(!item.empty(), "Empty LoRA entry");
+        std::string path = item;
+        std::string suffix;
+        if (scaled) {
+            const auto colon = item.rfind(':');
+            require(colon != std::string::npos && colon > 0 && colon + 1 < item.size(),
+                    "lora-scaled entries must use FNAME:SCALE");
+            path = item.substr(0, colon);
+            suffix = item.substr(colon);
+        }
+        if (!out.empty()) out += ',';
+        out += std::filesystem::absolute(base / path).lexically_normal().string() + suffix;
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    return out;
+}
+
 server_http_res_ptr reply(int status, const json & body) {
     auto res = std::make_unique<server_http_res>();
     res->status = status;
@@ -118,8 +143,13 @@ struct les_worker {
                 }
             } else {
                 args.push_back("--" + item.key());
-                args.push_back(item.key() == "model" || item.key() == "mmproj" || item.key() == "moe-experts"
-                        ? resolve_path(base, item.value()) : scalar(item.value()));
+                if (item.key() == "model" || item.key() == "mmproj" || item.key() == "moe-experts") {
+                    args.push_back(resolve_path(base, item.value()));
+                } else if (item.key() == "lora" || item.key() == "lora-scaled") {
+                    args.push_back(resolve_lora_list(base, item.value(), item.key() == "lora-scaled"));
+                } else {
+                    args.push_back(scalar(item.value()));
+                }
             }
         }
         args.insert(args.end(), {"--host", "127.0.0.1", "--port", std::to_string(port), "--timeout", std::to_string(timeout)});
@@ -238,6 +268,8 @@ void validate_config(const json & config, const std::filesystem::path & base, st
         resolve_path(base, args.at("model"));
         if (args.contains("mmproj")) resolve_path(base, args.at("mmproj"));
         if (args.contains("moe-experts")) resolve_path(base, args.at("moe-experts"));
+        if (args.contains("lora")) resolve_lora_list(base, args.at("lora"), false);
+        if (args.contains("lora-scaled")) resolve_lora_list(base, args.at("lora-scaled"), true);
         if (!args.contains("moe-experts")) {
             for (const auto & key : {"moe-prefill-bank", "moe-decode-bank", "prefill-max-tokens"}) {
                 require(!args.contains(key), std::string(key) + " requires moe-experts");

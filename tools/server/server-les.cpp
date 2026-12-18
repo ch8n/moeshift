@@ -165,7 +165,11 @@ int main(int argc, char ** argv) {
     params.hostname = "127.0.0.1";
     setenv("LLAMA_MOE_F_NOCACHE", "0", 1);
 
+    const auto draft_cache_k = params.speculative.draft.cache_type_k;
+    const auto draft_cache_v = params.speculative.draft.cache_type_v;
     params.speculative = {};
+    params.speculative.draft.cache_type_k = draft_cache_k;
+    params.speculative.draft.cache_type_v = draft_cache_v;
     if (use_mtp) {
         params.speculative.types = { COMMON_SPECULATIVE_TYPE_DRAFT_MTP };
     }
